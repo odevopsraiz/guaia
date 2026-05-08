@@ -1,0 +1,20 @@
+# Build output
+/target
+
+# IDE / editor
+.vscode/
+.idea/
+*.iml
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Profiling / benchmarks
+perf.data
+perf.data.old
+flamegraph.svg
+
+# Compiled Windows binaries (don't accidentally commit release artifacts)
+*.exe
+*.pdb

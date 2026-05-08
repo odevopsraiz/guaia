@@ -1,0 +1,47 @@
+[package]
+name = "guaia"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "A tiny, capped, Zed-inspired Notepad replacement."
+
+[[bin]]
+name = "guaia"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+gpui = "0.2.2"
+gpui-component = "0.5.1"
+rfd = "0.15"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+[build-dependencies]
+# Embeds the .ico file into the Windows PE binary so Explorer, the taskbar,
+# and Alt+Tab all show the app icon.  Only used when targeting Windows.
+winresource = "0.1"
+
+[profile.release]
+# Full link-time optimisation across all crates — slower to link but
+# removes more dead code than "thin".
+lto = "fat"
+# Single codegen unit lets the optimiser see the whole program at once.
+codegen-units = 1
+# Optimise for binary size rather than raw throughput.  For a text editor
+# the difference in runtime speed is imperceptible.
+opt-level = "z"
+# Replace panic unwinding with an immediate abort.  Saves the entire
+# unwinding infrastructure (~100-300 KB) and we never catch panics.
+panic = "abort"
+# Strip all symbols (superset of "debuginfo").
+strip = "symbols"
+
+# Local patch of gpui-component to fix the right-click context menu:
+# the upstream code shows "Go to Definition" and "Show Code Actions" as
+# disabled items whenever the editor is in CodeEditor mode, even when no
+# LSP providers are registered.  Our patch hides those items entirely when
+# no provider is present.
+[patch.crates-io]
+gpui-component = { path = "vendor/gpui-component" }
