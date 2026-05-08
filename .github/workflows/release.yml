@@ -6,7 +6,7 @@ on:
       - "v*"
 
 permissions:
-  contents: write   # needed to create the GitHub Release
+  contents: write # required for gh release create
 
 jobs:
   build:
@@ -34,31 +34,43 @@ jobs:
       - name: Build release binary
         run: cargo build --release
 
-      # Rename the binary to include the version tag so the download filename
-      # is unambiguous (e.g. guaia-v1.0.0.exe).
-      - name: Stage artifact
-        shell: pwsh
-        run: |
-          $tag = "${{ github.ref_name }}"
-          Copy-Item target\release\guaia.exe "guaia-$tag.exe"
-
+      # Use the GitHub CLI (pre-installed on all GitHub-hosted runners) instead
+      # of a third-party action.  This avoids the Windows file-glob bug that
+      # affected softprops/action-gh-release before v2.5.3 and removes any
+      # token-discovery ambiguity — gh reads GH_TOKEN directly.
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          name: "Guaia ${{ github.ref_name }}"
-          body: |
-            ## Download
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag   = $env:GITHUB_REF_NAME
+          $asset = "guaia-$tag.exe"
 
-            | File | Description |
-            |---|---|
-            | `guaia-${{ github.ref_name }}.exe` | Windows 64-bit executable (self-contained, ~7 MiB) |
+          # Rename binary so the download filename includes the version.
+          Copy-Item target\release\guaia.exe $asset
 
-            Drop it anywhere and run it — no installer required.
+          # Write release notes to a temp file (avoids shell-quoting headaches).
+          $notes = @"
+          ## Download
 
-            ---
+          | File | Description |
+          |---|---|
+          | ``$asset`` | Windows 64-bit executable, self-contained (~7 MiB) |
 
-            See [`TESTING.md`](https://github.com/${{ github.repository }}/blob/main/TESTING.md) for the release checklist,
-            and [`SPEC.md`](https://github.com/${{ github.repository }}/blob/main/SPEC.md) for the design contract.
-          files: guaia-${{ github.ref_name }}.exe
-          draft: false
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          Drop it anywhere on Windows and run it — no installer required.
+
+          ---
+
+          See [TESTING.md](https://github.com/${{ github.repository }}/blob/main/TESTING.md) for the release checklist
+          and [SPEC.md](https://github.com/${{ github.repository }}/blob/main/SPEC.md) for the design contract.
+          "@
+          $notes | Out-File -FilePath release-notes.md -Encoding utf8
+
+          # Build the argument list; add --prerelease for tags that contain '-'
+          # (e.g. v0.2.0-rc1), leave it off for clean tags (e.g. v0.1.0).
+          $flags = @($tag, $asset,
+                     "--title", "Guaia $tag",
+                     "--notes-file", "release-notes.md")
+          if ($tag -match '-') { $flags += '--prerelease' }
+
+          gh release create @flags
